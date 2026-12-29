@@ -1,0 +1,34 @@
+name: Tests
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore: ["**/*.md"]
+  pull_request:
+    branches: [ main ]
+    paths-ignore: ["**/*.md"]
+
+jobs:
+  test_build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v3
+        with:
+          fetch-depth: 0
+
+      - name: Set timezone
+        uses: szenius/set-timezone@v1.0
+        with:
+          timezoneLinux: "Asia/Shanghai"
+
+      - name: Set up Go
+        uses: actions/setup-go@v2
+        with:
+          go-version: 1.25.5
+
+      - name: Go mod tidy
+        run: go mod tidy
+
+      - name: Run build
+        run: go build -ldflags "-w -s" -trimpath -o lakego_admin main.go

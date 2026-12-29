@@ -10,10 +10,8 @@ import (
     "crypto/elliptic"
 
     "golang.org/x/crypto/sha3"
-    "golang.org/x/crypto/cryptobyte"
-    "golang.org/x/crypto/cryptobyte/asn1"
 
-    "github.com/deatil/go-cryptobin/elliptic/e521"
+    "github.com/deatil/go-cryptobin/elliptic/ed521"
 )
 
 var (
@@ -27,6 +25,12 @@ var (
 const (
     // ContextMaxSize is the maximum length (in bytes) allowed for context.
     ContextMaxSize = 255
+    // PublicKeySize is the size, in bytes, of public keys as used in this package.
+    PublicKeySize = 66
+    // PrivateKeySize is the size, in bytes, of private keys as used in this package.
+    PrivateKeySize = 132
+    // SignatureSize is the size, in bytes, of signatures generated and verified by this package.
+    SignatureSize = 132
     // SeedSize is the size, in bytes, of private key seeds.
     SeedSize = 66
 )
@@ -103,6 +107,24 @@ func (priv *PrivateKey) Equal(x crypto.PrivateKey) bool {
         bigIntEqual(priv.D, xx.D)
 }
 
+func (priv *PrivateKey) Seed() []byte {
+    seed := make([]byte, SeedSize)
+    return priv.D.FillBytes(seed)
+}
+
+func (priv *PrivateKey) Bytes() []byte {
+    seed := make([]byte, SeedSize)
+    priv.D.FillBytes(seed)
+
+    pub := ed521.MarshalPoint(priv.Curve, priv.X, priv.Y)
+
+    buf := make([]byte, PrivateKeySize)
+    copy(buf[:SeedSize], seed)
+    copy(buf[SeedSize:], pub)
+
+    return buf
+}
+
 // Sign creates a signature for message
 func (priv *PrivateKey) Sign(rand io.Reader, message []byte, opts crypto.SignerOpts) ([]byte, error) {
     var context string
@@ -138,37 +160,58 @@ func (priv *PrivateKey) Sign(rand io.Reader, message []byte, opts crypto.SignerO
 
 // GenerateKey returns Ed521 PrivateKey
 func GenerateKey(rand io.Reader) (*PrivateKey, error) {
-    curve := e521.E521()
+    curve := ed521.ED521()
 
     k, err := randFieldElement(rand, curve)
     if err != nil {
         return nil, err
     }
 
-    return newKeyFromSeed(k.Bytes())
+    bytes := make([]byte, SeedSize)
+    return newKeyFromSeed(k.FillBytes(bytes))
 }
 
 func newKeyFromSeed(seed []byte) (*PrivateKey, error) {
-    if l := len(seed); l > SeedSize {
-        panic("go-cryptobin/ed521: bad seed length: " + strconv.Itoa(l))
+    if l := len(seed); l != SeedSize {
+        return nil, errors.New("go-cryptobin/ed521: bad seed length: " + strconv.Itoa(l))
     }
 
-    curve := e521.E521()
+    curve := ed521.ED521()
+
+    h := make([]byte, 132)
+    sha3.ShakeSum256(h, seed)
 
     k := new(big.Int).SetBytes(seed)
 
-    n := new(big.Int).Sub(curve.Params().N, one)
-    if k.Cmp(n) >= 0 {
-        return nil, errors.New("go-cryptobin/ed521: privateKey's seed is overflow")
-    }
-
-    h := make([]byte, 132)
-    sha3.ShakeSum256(h, k.Bytes())
+    scalar := ed521.GetPrivateScalar(h[:66])
 
     priv := new(PrivateKey)
     priv.PublicKey.Curve = curve
     priv.D = k
-    priv.PublicKey.X, priv.PublicKey.Y = curve.ScalarBaseMult(h[:66])
+    priv.PublicKey.X, priv.PublicKey.Y = curve.ScalarBaseMult(scalar)
+
+    return priv, nil
+}
+
+// New a private key from seed bytes
+func NewKeyFromSeed(seed []byte) (*PrivateKey, error) {
+    return newKeyFromSeed(seed)
+}
+
+// New a private key from bytes
+func NewKeyFromBytes(bytes []byte) (*PrivateKey, error) {
+    if l := len(bytes); l != PrivateKeySize {
+        return nil, errors.New("go-cryptobin/ed521: bad bytes length: " + strconv.Itoa(l))
+    }
+
+    curve := ed521.ED521()
+
+    k := new(big.Int).SetBytes(bytes[:SeedSize])
+
+    priv := new(PrivateKey)
+    priv.PublicKey.Curve = curve
+    priv.D = k
+    priv.PublicKey.X, priv.PublicKey.Y = ed521.UnmarshalPoint(curve, bytes[SeedSize:])
 
     return priv, nil
 }
@@ -180,15 +223,15 @@ func NewPrivateKey(d []byte) (*PrivateKey, error) {
 
 // return PrivateKey data
 func PrivateKeyTo(key *PrivateKey) []byte {
-    privateKey := make([]byte, (key.Curve.Params().N.BitLen()+7)/8)
+    privateKey := make([]byte, SeedSize)
     return key.D.FillBytes(privateKey)
 }
 
 // New a PublicKey from publicKey data
 func NewPublicKey(data []byte) (*PublicKey, error) {
-    curve := e521.E521()
+    curve := ed521.ED521()
 
-    x, y := elliptic.Unmarshal(curve, data)
+    x, y := ed521.UnmarshalPoint(curve, data)
     if x == nil || y == nil {
         return nil, errors.New("go-cryptobin/ed521: incorrect public key")
     }
@@ -204,7 +247,7 @@ func NewPublicKey(data []byte) (*PublicKey, error) {
 
 // return PublicKey data
 func PublicKeyTo(key *PublicKey) []byte {
-    return e521.Marshal(key.Curve, key.X, key.Y)
+    return ed521.MarshalPoint(key.Curve, key.X, key.Y)
 }
 
 // sign data and return marshal plain data
@@ -245,15 +288,18 @@ func sign(privateKey *PrivateKey, message []byte, domPre, context string) ([]byt
         PHM = message
     }
 
-    n := privateKey.Curve.Params().N
+    params := privateKey.Curve.Params()
+    n := params.N
+    byteLen := (params.BitSize + 7) / 8
 
-    seed := privateKey.D.Bytes()
-    publicKey := e521.MarshalCompressed(privateKey.Curve, privateKey.X, privateKey.Y)
+    seed := privateKey.Seed()
+    eA := ed521.MarshalPoint(privateKey.Curve, privateKey.X, privateKey.Y)
 
     h := make([]byte, 132)
     sha3.ShakeSum256(h, seed)
 
-    s := new(big.Int).SetBytes(h[:66])
+    scalar := ed521.GetPrivateScalar(h[:66])
+    s := new(big.Int).SetBytes(scalar)
     s.Mod(s, n)
 
     prefix := h[66:]
@@ -267,20 +313,25 @@ func sign(privateKey *PrivateKey, message []byte, domPre, context string) ([]byt
     messageDigest := make([]byte, 132)
     mh.Read(messageDigest)
 
+    messageDigest = ed521.Reverse(messageDigest)
+
     r := new(big.Int).SetBytes(messageDigest)
     r.Mod(r, n)
 
-    _, R := privateKey.Curve.ScalarBaseMult(r.Bytes())
+    Rx, Ry := privateKey.Curve.ScalarBaseMult(r.Bytes())
+    R := ed521.MarshalPoint(privateKey.Curve, Rx, Ry)
 
     kh := sha3.NewShake256()
     kh.Write([]byte(domPre))
     kh.Write([]byte{byte(len(context))})
     kh.Write([]byte(context))
-    kh.Write(R.Bytes())
-    kh.Write(publicKey)
+    kh.Write(R)
+    kh.Write(eA)
     kh.Write(PHM)
     hramDigest := make([]byte, 132)
     kh.Read(hramDigest)
+
+    hramDigest = ed521.Reverse(hramDigest)
 
     k := new(big.Int).SetBytes(hramDigest)
     k.Mod(k, n)
@@ -290,7 +341,13 @@ func sign(privateKey *PrivateKey, message []byte, domPre, context string) ([]byt
     S.Add(S, r)
     S.Mod(S, n)
 
-    return encodeSignature(R, S)
+    SBytes := ed521.Reverse(S.FillBytes(make([]byte, byteLen)))
+
+    sig := make([]byte, 2*byteLen)
+    copy(sig[:byteLen], R)
+    copy(sig[byteLen:], SBytes)
+
+    return sig, nil
 }
 
 // VerifyWithOptions reports whether sig is a valid signature of message by
@@ -333,11 +390,6 @@ func VerifyWithOptions(publicKey *PublicKey, message, sig []byte, opts crypto.Si
 
 // Verify reports whether sig is a valid signature of message by publicKey.
 func verify(publicKey *PublicKey, message, sig []byte, domPre, context string) bool {
-    R, S, err := parseSignature(sig)
-    if err != nil {
-        return false
-    }
-
     var PHM []byte
 
     if domPre == domPrefixPh {
@@ -349,67 +401,55 @@ func verify(publicKey *PublicKey, message, sig []byte, domPre, context string) b
     }
 
     curve := publicKey.Curve
+    params := curve.Params()
     n := curve.Params().N
+    byteLen := (params.BitSize + 7) / 8
 
-    publicKeyBytes := e521.MarshalCompressed(publicKey.Curve, publicKey.X, publicKey.Y)
+    if len(sig) != 2*byteLen {
+        return false
+    }
+
+    R := sig[:byteLen]
+
+    Rx, Ry := ed521.UnmarshalPoint(curve, R)
+    if Rx == nil && Ry == nil {
+        return false
+    }
+
+    SBytes := ed521.Reverse(sig[byteLen:])
+    S := new(big.Int).SetBytes(SBytes)
+
+    eA := ed521.MarshalPoint(publicKey.Curve, publicKey.X, publicKey.Y)
 
     kh := sha3.NewShake256()
     kh.Write([]byte(domPre))
     kh.Write([]byte{byte(len(context))})
     kh.Write([]byte(context))
-    kh.Write(R.Bytes())
-    kh.Write(publicKeyBytes)
+    kh.Write(R)
+    kh.Write(eA)
     kh.Write(PHM)
     hramDigest := make([]byte, 132)
     kh.Read(hramDigest)
 
+    hramDigest = ed521.Reverse(hramDigest)
+
     k := new(big.Int).SetBytes(hramDigest)
     k.Mod(k, n)
-
     k.Mod(k.Neg(k), n)
 
-    // r = S - k * pri
+    // r = S - k * pub
     x21, y21 := curve.ScalarMult(publicKey.X, publicKey.Y, k.Bytes())
     x22, y22 := curve.ScalarBaseMult(S.Bytes())
-    _, y2 := curve.Add(x21, y21, x22, y22)
+    y1, y2 := curve.Add(x21, y21, x22, y22)
 
-    return bigIntEqual(R, y2)
-}
-
-func encodeSignature(r, s *big.Int) ([]byte, error) {
-    var b cryptobyte.Builder
-    b.AddASN1(asn1.SEQUENCE, func(b *cryptobyte.Builder) {
-        b.AddASN1BigInt(r)
-        b.AddASN1BigInt(s)
-    })
-
-    return b.Bytes()
-}
-
-func parseSignature(sig []byte) (r, s *big.Int, err error) {
-    var inner cryptobyte.String
-    input := cryptobyte.String(sig)
-
-    r = new(big.Int)
-    s = new(big.Int)
-
-    if !input.ReadASN1(&inner, asn1.SEQUENCE) ||
-        !input.Empty() ||
-        !inner.ReadASN1Integer(r) ||
-        !inner.ReadASN1Integer(s) ||
-        !inner.Empty() {
-        err = ErrInvalidASN1
-        return
-    }
-
-    return
+    return bigIntEqual(Rx, y1) &&
+        bigIntEqual(Ry, y2)
 }
 
 func randFieldElement(rand io.Reader, curve elliptic.Curve) (*big.Int, error) {
     N := curve.Params().N
 
-    byteLen := (N.BitLen() + 7) / 8
-    bytes := make([]byte, byteLen)
+    bytes := make([]byte, SeedSize)
 
     for {
         _, err := io.ReadFull(rand, bytes)
@@ -417,9 +457,9 @@ func randFieldElement(rand io.Reader, curve elliptic.Curve) (*big.Int, error) {
             return nil, err
         }
 
-        num := new(big.Int).SetBytes(bytes)
-        if num.Cmp(N) < 0 {
-            return num, nil
+        k := new(big.Int).SetBytes(bytes)
+        if k.Cmp(N) < 0 {
+            return k, nil
         }
     }
 }

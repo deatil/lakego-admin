@@ -8,21 +8,13 @@ replace (
 	github.com/deatil/go-array => ./pkg/lakego-pkg/go-array
 	github.com/deatil/go-cmd => ./pkg/lakego-pkg/go-cmd
 	github.com/deatil/go-collection => ./pkg/lakego-pkg/go-collection
-	github.com/deatil/go-container => ./pkg/lakego-pkg/go-container
-	github.com/deatil/go-crc => ./pkg/lakego-pkg/go-crc
-	github.com/deatil/go-crc16 => ./pkg/lakego-pkg/go-crc16
-	github.com/deatil/go-crc32 => ./pkg/lakego-pkg/go-crc32
-	github.com/deatil/go-crc8 => ./pkg/lakego-pkg/go-crc8
 	github.com/deatil/go-cryptobin => ./pkg/lakego-pkg/go-cryptobin
 	github.com/deatil/go-datebin => ./pkg/lakego-pkg/go-datebin
 	github.com/deatil/go-encoding => ./pkg/lakego-pkg/go-encoding
-	github.com/deatil/go-event => ./pkg/lakego-pkg/go-event
 	github.com/deatil/go-events => ./pkg/lakego-pkg/go-events
-	github.com/deatil/go-exception => ./pkg/lakego-pkg/go-exception
 	github.com/deatil/go-filesystem => ./pkg/lakego-pkg/go-filesystem
 	github.com/deatil/go-goch => ./pkg/lakego-pkg/go-goch
 	github.com/deatil/go-hash => ./pkg/lakego-pkg/go-hash
-	github.com/deatil/go-pipeline => ./pkg/lakego-pkg/go-pipeline
 	github.com/deatil/go-sign => ./pkg/lakego-pkg/go-sign
 	github.com/deatil/go-tree => ./pkg/lakego-pkg/go-tree
 	github.com/deatil/go-validator => ./pkg/lakego-pkg/go-validator
@@ -56,8 +48,6 @@ require (
 
 require (
 	github.com/deatil/go-array v1.0.1010 // indirect
-	github.com/deatil/go-crc v1.0.10006 // indirect
-	github.com/deatil/go-crc32 v1.0.10006 // indirect
 	github.com/deatil/go-tree v1.0.1001 // indirect
 	github.com/go-logr/logr v1.2.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
@@ -84,18 +74,12 @@ require (
 	github.com/chenzhuoyu/base64x v0.0.0-20221115062448-fe3a3abad311 // indirect
 	github.com/deatil/go-cmd v0.0.3 // indirect
 	github.com/deatil/go-collection v0.0.0-00010101000000-000000000000 // indirect
-	github.com/deatil/go-crc16 v1.0.10005 // indirect
-	github.com/deatil/go-crc8 v1.0.10005 // indirect
 	github.com/deatil/go-datebin v1.0.1013 // indirect
 	github.com/deatil/go-encoding v1.0.2003 // indirect
-	github.com/deatil/go-event v1.0.1007 // indirect
 	github.com/deatil/go-events v1.0.1007 // indirect
-	github.com/deatil/go-container v1.0.1007 // indirect
-	github.com/deatil/go-exception v1.0.1002 // indirect
 	github.com/deatil/go-filesystem v1.0.6 // indirect
 	github.com/deatil/go-goch v1.0.1006 // indirect
 	github.com/deatil/go-hash v1.0.2005 // indirect
-	github.com/deatil/go-pipeline v1.0.1005 // indirect
 	github.com/deatil/go-sign v1.0.1001 // indirect
 	github.com/deatil/go-validator v0.0.3 // indirect
 	github.com/deatil/lakego-filesystem v1.0.1007 // indirect

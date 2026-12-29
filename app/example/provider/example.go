@@ -3,7 +3,6 @@ package provider
 import (
     "github.com/gin-gonic/gin"
 
-    "github.com/deatil/go-event/event"
     "github.com/deatil/lakego-filesystem/filesystem"
 
     "github.com/deatil/lakego-doak/lakego/path"
@@ -18,7 +17,6 @@ import (
     example_route "app/example/route"
     example_command "app/example/cmd"
     example_view "app/example/view"
-    example_event "app/example/event"
 )
 
 /**
@@ -47,9 +45,6 @@ func (this *ExampleServiceProvider) Boot() {
 
     // 注册额外服务提供者
     this.registerProviders()
-
-    // 注册事件
-    this.registerPEvents()
 }
 
 // 计划任务
@@ -147,29 +142,5 @@ func (this *ExampleServiceProvider) registerProviders() {
     this.GetApp().Register(func() providerInterface.ServiceProvider {
         return &OtherServiceProvider{}
     })
-}
-
-/**
- * 注册事件
- */
-func (this *ExampleServiceProvider) registerPEvents() {
-    dataFunc := func(data any) {
-        facade.Logger.Info("0-Test Func: ")
-        facade.Logger.Info(data)
-    }
-    // 注册
-    event.Listen("data.error", dataFunc)
-
-    event.Subscribe(&example_event.TestEvent{})
-    event.Subscribe(example_event.TestEventPrefix{})
-    event.Subscribe(&example_event.TestEventSubscribe{})
-
-    event.Listen(example_event.TestEventStructData{}, example_event.TestEventStruct)
-
-    // event.RemoveListen("data.error", dataFunc)
-    // event.RemoveEvent("TestEventName")
-
-    event.Listen("TestEventStructHandle", &example_event.TestEventStructHandle{})
-
 }
 
